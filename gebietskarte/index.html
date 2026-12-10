@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Gebietskarte</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#0a5cff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gebietskarte">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="lib/leaflet.css">
+<style>
+:root{--blue:#0a5cff;--red:#e6261f;--bg:#fff;--tx:#111418;--mu:#5b6470;--ln:#e3e7ec;--card:#f5f7fa;
+  --st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
+@media (prefers-color-scheme:dark){:root{--bg:#161b22;--tx:#eef1f5;--mu:#9aa4b2;--ln:#2a313b;--card:#1f2630}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--tx);background:var(--bg);-webkit-tap-highlight-color:transparent}
+#map{position:fixed;inset:0;background:#e9eef3}
+.leaflet-container{font:inherit}
+/* Kopfzeile */
+.top{position:fixed;left:0;right:0;top:0;z-index:1000;padding:calc(var(--st) + 8px) 10px 8px;display:flex;gap:8px;align-items:center;pointer-events:none}
+.top>*{pointer-events:auto}
+.search{flex:1;display:flex;align-items:center;background:var(--bg);border-radius:14px;box-shadow:0 2px 10px rgba(0,0,0,.18);padding:0 12px;min-height:46px}
+.search input{flex:1;border:0;outline:0;background:none;color:var(--tx);font:inherit;font-size:16px;padding:10px 6px;min-width:0}
+.search b{color:var(--blue);font-weight:800;white-space:nowrap;font-size:14px}
+.fab{width:46px;height:46px;border-radius:14px;border:0;background:var(--bg);color:var(--tx);box-shadow:0 2px 10px rgba(0,0,0,.18);font-size:20px;display:grid;place-items:center;cursor:pointer}
+.fab.on{background:var(--blue);color:#fff}
+.side{position:fixed;right:10px;z-index:1000;display:flex;flex-direction:column;gap:8px;top:calc(var(--st) + 66px)}
+/* Bottom-Sheet */
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:1001;background:var(--bg);border-radius:18px 18px 0 0;box-shadow:0 -4px 20px rgba(0,0,0,.18);display:flex;flex-direction:column;max-height:calc(100% - var(--st) - 70px);transition:transform .25s ease;padding-bottom:var(--sb)}
+.sheet.min{transform:translateY(calc(100% - 64px - var(--sb)))}
+.grab{padding:8px 14px 6px;cursor:pointer;flex:none}
+.grab::before{content:"";display:block;width:38px;height:5px;border-radius:3px;background:var(--ln);margin:0 auto 8px}
+.tabs{display:flex;gap:6px}
+.tabs button{flex:1;border:1px solid var(--ln);background:var(--card);color:var(--tx);border-radius:10px;min-height:38px;font:inherit;font-weight:600;font-size:14px}
+.tabs button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.list{overflow:auto;-webkit-overflow-scrolling:touch;flex:0 1 auto;min-height:0;height:44vh;height:44dvh}
+.row{display:flex;gap:10px;align-items:center;padding:10px 14px;border-top:1px solid var(--ln);cursor:pointer}
+.row:active{background:var(--card)}
+.row .m{flex:1;min-width:0}.row .m div{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .m small{color:var(--mu);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .r{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.row .r small{display:block;font-weight:400;color:var(--mu);font-size:12px}
+.badge{flex:none;width:44px;height:44px;border-radius:10px;display:grid;place-items:center;font-weight:800;color:#fff;font-size:15px}
+.empty{padding:18px 14px;color:var(--mu)}
+/* Detail */
+.det{padding:4px 14px 14px;border-top:1px solid var(--ln)}
+.det h2{margin:6px 0 2px;font-size:20px;line-height:1.2}
+.det p{margin:0 0 12px;color:var(--mu)}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.acts a,.acts button{display:flex;align-items:center;justify-content:center;min-height:46px;border-radius:12px;text-decoration:none;font-weight:700;font-size:15px;border:0;font-family:inherit}
+.a1{background:var(--blue);color:#fff}.a2{background:var(--card);color:var(--tx);border:1px solid var(--ln)!important}
+.back{background:none;border:0;color:var(--blue);font:inherit;font-weight:600;padding:8px 0;cursor:pointer}
+.lbl{background:none;border:0;box-shadow:none;padding:0;font-weight:700;font-size:11px;color:#0b1b3a;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}
+.lbl::before{display:none}
+.toast{position:fixed;left:50%;top:calc(var(--st) + 70px);transform:translateX(-50%);z-index:1002;background:#111418;color:#fff;padding:8px 14px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:.92}
+@media (min-width:760px){.sheet{left:10px;right:auto;width:400px;bottom:10px;border-radius:18px;max-height:calc(100% - var(--st) - 80px)}.sheet.min{transform:translateY(calc(100% - 64px))}.top{right:auto;width:420px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div class="top">
+  <label class="search"><span aria-hidden="true">🔎</span>
+    <input id="q" type="search" placeholder="Apotheke, PLZ oder Ort" autocomplete="off" aria-label="Suchen">
+    <b id="cnt">567</b></label>
+</div>
+<div class="side">
+  <button class="fab" id="loc" title="Mein Standort" aria-label="Mein Standort">◎</button>
+  <button class="fab on" id="fl" title="PLZ-Flächen ein/aus" aria-label="PLZ-Flächen ein oder aus">▦</button>
+  <button class="fab" id="all" title="Ganzes Gebiet" aria-label="Ganzes Gebiet zeigen">⤢</button>
+</div>
+
+<section class="sheet" id="sheet">
+  <div class="grab" id="grab">
+    <div class="tabs" role="tablist">
+      <button data-t="near" class="on">In der Nähe</button>
+      <button data-t="plz">PLZ</button>
+      <button data-t="ort">Orte</button>
+    </div>
+  </div>
+  <div class="list" id="list"></div>
+</section>
+<div class="toast" id="toast"></div>
+
+<script src="lib/leaflet.js"></script>
+<script src="data.js"></script>
+<script>
+(() => {
+const HOME = [51.45141, 7.1666];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const short = (o) => o.replace(" an der Ruhr", "").replace(" (Sauerland)", "").replace(" (Niederrhein)", "").replace(" (Ruhr)", "").replace(" am Rhein", "");
+const col = (n) => n >= 11 ? "#0a4fd6" : n >= 8 ? "#3a78ff" : n >= 5 ? "#6f9dff" : n >= 3 ? "#a9c5ff" : "#c9dbff";
+const km = (a, b) => { const R = 6371, r = Math.PI / 180, dl = (b[0] - a[0]) * r, dn = (b[1] - a[1]) * r;
+  const x = Math.sin(dl / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dn / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
+const toast = (t) => { const e = $("toast"); e.textContent = t; e.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("show"), 2200); };
+
+// Karte
+const map = L.map("map", { zoomControl: false, zoomSnap: 0.5, attributionControl: true });
+map.attributionControl.setPrefix("");
+map.setView([51.5, 6.95], 9);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap-Mitwirkende" }).addTo(map);
+
+const phByZ = {}; PH.forEach((p, i) => { p.i = i; (phByZ[p[4]] = phByZ[p[4]] || []).push(p); });
+const areas = L.featureGroup().addTo(map), byZ = {};
+AREAS.forEach((a) => {
+  const lay = L.polygon(a.p, { color: "#0a5cff", weight: 1, opacity: .7, fillColor: col(a.n), fillOpacity: .38 }).addTo(areas);
+  lay.on("click", (e) => { L.DomEvent.stopPropagation(e); showArea(a.z); });
+  byZ[a.z] = { a, lay };
+});
+const zLabels = L.layerGroup(AREAS.map((a) => L.tooltip({ permanent: true, direction: "center", className: "lbl", interactive: false }).setLatLng(a.c).setContent(esc(a.z))));
+
+const dots = L.layerGroup().addTo(map), mk = [];
+PH.forEach((p) => { const m = L.circleMarker([p[0], p[1]], { radius: 6, color: "#fff", weight: 2, fillColor: "#e6261f", fillOpacity: 1 }).addTo(dots);
+  m.on("click", (e) => { L.DomEvent.stopPropagation(e); showPh(p); }); mk[p.i] = m; });
+L.circleMarker(HOME, { radius: 8, color: "#fff", weight: 3, fillColor: "#111418", fillOpacity: 1 }).bindTooltip("Zuhause").addTo(map);
+
+let areasOn = true;
+function zoomLayers() { const z = map.getZoom();
+  if (areasOn && z >= 12) map.addLayer(zLabels); else map.removeLayer(zLabels);
+  dots.eachLayer((m) => m.setRadius(z >= 13 ? 7 : z >= 11 ? 5 : 3));
+  areas.setStyle({ fillOpacity: z >= 14 ? .1 : z >= 12 ? .25 : .38 }); }
+map.on("zoomend", zoomLayers);
+const fitPad = () => innerWidth < 760 ? { paddingTopLeft: [10, 70], paddingBottomRight: [60, (document.getElementById("sheet")?.offsetHeight || 0) + 10] } : { paddingTopLeft: [430, 70], paddingBottomRight: [70, 20] };
+const fitAll = () => map.fitBounds(areas.getBounds(), fitPad());
+
+// Standort
+let me = null, meMk = null, watching = false;
+function locate(center) {
+  if (!navigator.geolocation) { toast("Standort nicht verfügbar"); return; }
+  navigator.geolocation.getCurrentPosition((pos) => {
+    me = [pos.coords.latitude, pos.coords.longitude];
+    if (!meMk) meMk = L.circleMarker(me, { radius: 8, color: "#fff", weight: 3, fillColor: "#0a5cff", fillOpacity: 1 }).addTo(map); else meMk.setLatLng(me);
+    if (center) map.setView(me, 14);
+    if (tab === "near") render();
+  }, () => { if (center) toast("Standort nicht freigegeben – Entfernung ab Zuhause"); }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+}
+$("loc").onclick = () => locate(true);
+$("fl").onclick = () => { areasOn = !areasOn; $("fl").classList.toggle("on", areasOn); areasOn ? map.addLayer(areas) : map.removeLayer(areas); zoomLayers(); };
+$("all").onclick = () => { fitAll(); };
+
+// Sheet
+const sheet = $("sheet"); let tab = "near", detail = null;
+$("grab").addEventListener("click", (e) => { if (!e.target.closest("button")) sheet.classList.toggle("min"); });
+document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => {
+  tab = b.dataset.t; detail = null; document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b));
+  sheet.classList.remove("min"); render(); if (tab === "near" && !me) locate(false); });
+const q = $("q"); q.addEventListener("input", () => { detail = null; sheet.classList.remove("min"); render(); });
+map.on("click", () => sheet.classList.add("min"));
+
+function match(p, s) { return !s || p[2].toLowerCase().includes(s) || p[4].startsWith(s) || p[5].toLowerCase().includes(s) || (p[6] || "").toLowerCase().includes(s) || (p[3] || "").toLowerCase().includes(s); }
+function phRow(p, from) { const d = km(from, [p[0], p[1]]);
+  return `<div class="row" data-i="${p.i}"><div class="m"><div>${esc(p[2])}</div><small>${esc(p[3])}, ${esc(p[4])} ${esc(short(p[5]))}${p[6] && p[6] !== p[5] ? " – " + esc(p[6]) : ""}</small></div><div class="r">${d < 10 ? d.toFixed(1).replace(".", ",") : Math.round(d)} km</div></div>`; }
+
+function render() {
+  const s = q.value.trim().toLowerCase(), L_ = $("list"); let html = "", n = 0;
+  const from = me || HOME;
+  if (detail) return;
+  if (tab === "near" || (s && tab !== "ort" && tab !== "plz")) {
+    const arr = PH.filter((p) => match(p, s)).map((p) => [km(from, [p[0], p[1]]), p]).sort((a, b) => a[0] - b[0]);
+    n = arr.length;
+    html = `<div class="empty" style="padding:6px 14px">${me ? "Ab deinem Standort" : "Ab Am Luftschacht 44"} · ${n} Apotheke${n === 1 ? "" : "n"}</div>` + arr.slice(0, 150).map(([, p]) => phRow(p, from)).join("");
+  } else if (tab === "plz") {
+    const arr = AREAS.filter((a) => !s || a.z.startsWith(s) || a.o.toLowerCase().includes(s) || a.t.join(" ").toLowerCase().includes(s) || (phByZ[a.z] || []).some((p) => match(p, s)));
+    n = arr.reduce((t, a) => t + a.n, 0);
+    html = arr.map((a) => `<div class="row" data-z="${a.z}"><div class="badge" style="background:${col(a.n)};color:${a.n >= 5 ? "#fff" : "#0b1b3a"}">${a.n}</div><div class="m"><div>${a.z} ${esc(short(a.o))}</div><small>${esc(a.t.join(", ")) || "&nbsp;"}</small></div></div>`).join("");
+  } else {
+    const m = {}; AREAS.forEach((a) => { (m[a.o] = m[a.o] || { n: 0, z: [] }); m[a.o].n += a.n; m[a.o].z.push(a.z); });
+    const arr = Object.entries(m).filter(([o, v]) => !s || o.toLowerCase().includes(s) || v.z.some((z) => z.startsWith(s))).sort((x, y) => y[1].n - x[1].n);
+    n = arr.reduce((t, [, v]) => t + v.n, 0);
+    html = arr.map(([o, v]) => `<div class="row" data-o="${esc(o)}"><div class="badge" style="background:#0a5cff">${v.n}</div><div class="m"><div>${esc(o)}</div><small>${v.z.length} PLZ: ${esc(v.z.join(", "))}</small></div></div>`).join("");
+  }
+  $("cnt").textContent = n;
+  L_.innerHTML = html || `<div class="empty">Keine Treffer.</div>`; L_.scrollTop = 0;
+}
+$("list").addEventListener("click", (e) => {
+  if (e.target.closest(".back")) { detail = null; render(); return; }
+  const r = e.target.closest(".row"); if (!r) return;
+  if (r.dataset.i) showPh(PH[+r.dataset.i]);
+  else if (r.dataset.z) showArea(r.dataset.z);
+  else if (r.dataset.o) { const g = L.featureGroup(AREAS.filter((a) => a.o === r.dataset.o).map((a) => byZ[a.z].lay)); map.fitBounds(g.getBounds(), { padding: [30, 30] });
+    q.value = ""; tab = "plz"; document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x.dataset.t === "plz"));
+    detail = null; const list = AREAS.filter((a) => a.o === r.dataset.o);
+    $("list").innerHTML = `<div class="det"><button class="back">‹ Zurück</button><h2>${esc(r.dataset.o)}</h2></div>` + list.map((a) => `<div class="row" data-z="${a.z}"><div class="badge" style="background:${col(a.n)};color:${a.n >= 5 ? "#fff" : "#0b1b3a"}">${a.n}</div><div class="m"><div>${a.z}</div><small>${esc(a.t.join(", ")) || "&nbsp;"}</small></div></div>`).join("");
+    detail = "o"; }
+});
+
+function showArea(z) {
+  const { a, lay } = byZ[z]; detail = "z"; sheet.classList.remove("min");
+  map.fitBounds(lay.getBounds(), { padding: [30, 30], maxZoom: 15 });
+  const from = me || HOME;
+  const list = (phByZ[z] || []).slice().sort((x, y) => x[2].localeCompare(y[2], "de"));
+  $("list").innerHTML = `<div class="det"><button class="back">‹ Zurück</button><h2>${a.z} ${esc(a.o)}</h2><p>${esc(a.t.join(", "))}${a.t.length ? " · " : ""}<b style="color:var(--blue)">${a.n} Apotheke${a.n === 1 ? "" : "n"}</b></p></div>` + list.map((p) => phRow(p, from)).join("");
+  $("list").scrollTop = 0;
+}
+function showPh(p) {
+  detail = "p"; sheet.classList.remove("min");
+  map.setView([p[0], p[1]], Math.max(map.getZoom(), 15), { animate: false });
+  if (innerWidth < 760) map.panBy([0, sheet.offsetHeight / 2], { animate: false });
+  mk[p.i].setStyle({ fillColor: "#0a5cff" }); setTimeout(() => mk[p.i].setStyle({ fillColor: "#e6261f" }), 2500);
+  const from = me || HOME, d = km(from, [p[0], p[1]]);
+  const addr = `${p[3]}, ${p[4]} ${p[5]}`;
+  const ll = `${p[0]},${p[1]}`;
+  const apple = `https://maps.apple.com/?daddr=${ll}&q=${encodeURIComponent(p[2])}&dirflg=d`;
+  const google = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(p[2] + ", " + addr)}&travelmode=driving`;
+  const web = `https://www.google.com/search?q=${encodeURIComponent(p[2] + " " + p[5])}`;
+  $("list").innerHTML = `<div class="det"><button class="back">‹ Zurück</button>
+    <h2>${esc(p[2])}</h2><p>${esc(p[3])}<br>${esc(p[4])} ${esc(p[5])}${p[6] && p[6] !== p[5] ? " – " + esc(p[6]) : ""}<br>${d.toFixed(1).replace(".", ",")} km Luftlinie ${me ? "von dir" : "ab Zuhause"}</p>
+    <div class="acts"><a class="a1" href="${apple}" target="_blank" rel="noopener">Apple Karten</a><a class="a2" href="${google}" target="_blank" rel="noopener">Google Maps</a>
+    <a class="a2" href="${web}" target="_blank" rel="noopener">Im Web suchen</a><button class="a2" id="cp">Adresse kopieren</button></div></div>`;
+  $("cp").onclick = async () => { try { await navigator.clipboard.writeText(`${p[2]}\n${addr}`); toast("Adresse kopiert"); } catch { toast("Kopieren nicht möglich"); } };
+}
+
+render(); fitAll(); zoomLayers(); locate(false);
+
+if ("serviceWorker" in navigator && location.protocol !== "file:") {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").then((reg) => {
+      reg.addEventListener("updatefound", () => { const sw = reg.installing;
+        sw.addEventListener("statechange", () => { if (sw.state === "installed" && navigator.serviceWorker.controller) sw.postMessage("skipWaiting"); }); });
+    }).catch(() => {});
+    const hadController = !!navigator.serviceWorker.controller; let reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
+  });
+}
+})();
+</script>
+</body>
+</html>
